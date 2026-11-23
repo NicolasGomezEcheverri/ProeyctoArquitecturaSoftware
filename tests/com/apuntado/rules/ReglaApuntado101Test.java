@@ -63,4 +63,10 @@ class ReglaApuntado101Test {
     void sobranteMinimo() {
         assertThat(regla.validarCierre(mano("AP 2P 3P 8C 8D 8T QC QD QT 3D")).valido()).isTrue();
     }
+
+    @Test
+    @DisplayName("Apuntado es de varias rondas: un cierre no termina la partida")
+    void noTerminaAlCerrar() {
+        assertThat(regla.terminaAlCerrar()).isFalse();
+    }
 }

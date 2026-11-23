@@ -53,7 +53,7 @@ class FlujoPartidaIT {
     @Autowired private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("Clásica: rechaza jugadas fuera de regla, acepta 1 cuarta + 2 ternas + descarte y liquida")
+    @DisplayName("Clásica: rechaza jugadas fuera de regla y el primer cierre válido (4-3-3 + descarte) termina la partida")
     void cierreClasico() {
         Mesa mesa = crearMesa("CLASICA", 101, MANO_CLASICA);
 
@@ -65,9 +65,11 @@ class FlujoPartidaIT {
 
         ResultadoAccion valido = acciones.solicitarCierre(mesa.abridor(), c("9T"), "a4");
         assertThat(valido.aceptada()).isTrue();
+        assertThat(valido.mensaje()).contains("Ganaste la partida");
 
         EstadoPublico estado = notificador.estado(mesa.codigo());
-        assertThat(estado.estado()).isEqualTo("RONDA_TERMINADA");
+        assertThat(estado.estado()).as("Clásica es de una sola ronda").isEqualTo("FINALIZADA");
+        assertThat(estado.ganadorId()).isEqualTo(mesa.abridor().jugadorId());
         assertThat(estado.ultimaAccionId()).isEqualTo("a4");
         assertThat(penalizacion(estado, mesa.otro().jugadorId())).isEqualTo(67);
         assertThat(penalizacion(estado, mesa.abridor().jugadorId())).isZero();
@@ -81,16 +83,64 @@ class FlujoPartidaIT {
                 + "where r.partida_id = ?", Integer.class, partidaId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select cerrador_id from ronda where partida_id = ? and numero = 1",
                 Integer.class, partidaId)).isEqualTo(mesa.abridor().jugadorId());
-        assertThat(tiposDeEvento(partidaId)).contains("ACCION_RECHAZADA", "CIERRE_RECHAZADO", "CIERRE_ACEPTADO");
+        assertThat(tiposDeEvento(partidaId)).contains("ACCION_RECHAZADA", "CIERRE_RECHAZADO", "CIERRE_ACEPTADO",
+                "PARTIDA_FINALIZADA");
+        assertThat(tiposDeEvento(partidaId)).doesNotContain("JUGADOR_ELIMINADO");
 
-        ResultadoAccion siguiente = acciones.siguienteRonda(mesa.otro());
-        assertThat(siguiente.aceptada()).isTrue();
+        Map<String, Object> partida = jdbc.queryForMap("select estado, ganador_id from partida where codigo = ?",
+                mesa.codigo());
+        assertThat(partida.get("estado")).isEqualTo("FINALIZADA");
+        assertThat(((Number) partida.get("ganador_id")).intValue()).isEqualTo(mesa.abridor().jugadorId());
+
+        assertThat(acciones.siguienteRonda(mesa.otro()).aceptada())
+                .as("en Clásica no hay segunda ronda").isFalse();
+        assertThat(notificador.estado(mesa.codigo()).ronda()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Clásica ignora el límite de puntos: con umbral 20 nadie queda eliminado y gana quien cerró")
+    void clasicaIgnoraElUmbral() {
+        Mesa mesa = crearMesa("CLASICA", 20, MANO_CLASICA);
+
+        assertThat(acciones.solicitarCierre(mesa.abridor(), c("9T"), "u1").aceptada()).isTrue();
+
+        EstadoPublico estado = notificador.estado(mesa.codigo());
+        assertThat(estado.umbral()).isEqualTo(101);
+        assertThat(estado.estado()).isEqualTo("FINALIZADA");
+        assertThat(estado.ganadorId()).isEqualTo(mesa.abridor().jugadorId());
+        assertThat(estado.ultimoCierre().penalizaciones()).noneMatch(PenalizacionRonda::eliminado);
+        assertThat(tiposDeEvento(partidaId(mesa.codigo()))).doesNotContain("JUGADOR_ELIMINADO");
+    }
+
+    @Test
+    @DisplayName("Apuntado: si nadie llega al umbral la partida sigue y los puntos se acumulan entre rondas")
+    void apuntadoAcumulaEntreRondas() {
+        Mesa mesa = crearMesa("APUNTADO", 101, MANO_APUNTADO);
+
+        // Ronda 1: cierra el abridor con 4 de sobrante; el otro anota 67.
+        assertThat(acciones.solicitarCierre(mesa.abridor(), c("QD"), "r1").aceptada()).isTrue();
+        EstadoPublico tras1 = notificador.estado(mesa.codigo());
+        assertThat(tras1.estado()).isEqualTo("RONDA_TERMINADA");
+        assertThat(tras1.ganadorId()).isNull();
+
+        // Ronda 2: la abre el otro jugador, ahora con la mano de tres ternas.
+        // El mazo reparte por asiento (asiento 0 = abridor de la ronda 1) y la carta 11 va a quien abre,
+        // asi que el primer argumento lleva las 10 cartas del asiento 0 + la QD que recibira el asiento 1.
+        mazo.prepararDosJugadores(MANO_SIN_JUEGO + " QD", MANO_APUNTADO);
+        assertThat(acciones.siguienteRonda(mesa.otro()).aceptada()).isTrue();
         EstadoPublico ronda2 = notificador.estado(mesa.codigo());
         assertThat(ronda2.ronda()).isEqualTo(2);
         assertThat(ronda2.turnoDe()).as("la siguiente ronda la abre el otro jugador").isEqualTo(mesa.otro().jugadorId());
-        assertThat(ronda2.abridorId()).isEqualTo(mesa.otro().jugadorId());
         assertThat(ronda2.movimiento().tipo()).isEqualTo("RONDA_NUEVA");
         assertThat(notificador.mano(mesa.codigo(), mesa.otro().jugadorId())).hasSize(11);
+
+        assertThat(acciones.solicitarCierre(mesa.otro(), c("QD"), "r2").aceptada()).isTrue();
+        EstadoPublico tras2 = notificador.estado(mesa.codigo());
+        assertThat(tras2.estado()).as("71 y 71 siguen por debajo de 101").isEqualTo("RONDA_TERMINADA");
+        assertThat(acumulado(tras2, mesa.abridor().jugadorId())).isEqualTo(4 + 67);
+        assertThat(acumulado(tras2, mesa.otro().jugadorId())).isEqualTo(67 + 4);
+        assertThat(jdbc.queryForObject("select count(*) from puntaje_acumulado p join ronda r on r.id = p.ronda_id "
+                + "where r.partida_id = ?", Integer.class, partidaId(mesa.codigo()))).isEqualTo(4);
     }
 
     @Test
@@ -169,6 +219,11 @@ class FlujoPartidaIT {
     private int penalizacion(EstadoPublico estado, int jugadorId) {
         return estado.ultimoCierre().penalizaciones().stream()
                 .filter(p -> p.jugadorId() == jugadorId).mapToInt(PenalizacionRonda::puntos).findFirst().orElseThrow();
+    }
+
+    private int acumulado(EstadoPublico estado, int jugadorId) {
+        return estado.ultimoCierre().penalizaciones().stream()
+                .filter(p -> p.jugadorId() == jugadorId).mapToInt(PenalizacionRonda::acumulado).findFirst().orElseThrow();
     }
 
     private int partidaId(String codigo) {

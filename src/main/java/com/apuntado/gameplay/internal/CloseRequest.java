@@ -59,12 +59,19 @@ class CloseRequest {
 
         ResultadoCierreRonda resultado = cierreTransaccional.registrar(new DatosCierre(mesa.partidaId(),
                 ronda.rondaId(), ronda.numero(), cerrador.jugadorId(), mesa.regla().modalidad(), descarte,
-                penalizaciones));
+                penalizaciones, mesa.regla().terminaAlCerrar()));
         ronda.descartarAlCerrar(cerrador.jugadorId(), descarte);
         ResumenCierre resumen = resumir(mesa, cerrador, descarte, validacion, penalizaciones, sueltas,
                 resultado.liquidacion().marcador());
         mesa.terminarRonda(resumen, resultado.ganadorId());
-        return ResultadoAccion.ok("¡Cierre válido! Ganaste la ronda " + ronda.numero());
+        return ResultadoAccion.ok(mensajeCierre(cerrador.jugadorId(), ronda.numero(), resultado.ganadorId()));
+    }
+
+    private static String mensajeCierre(int cerradorId, int numeroRonda, Integer ganadorId) {
+        if (ganadorId != null && ganadorId == cerradorId) {
+            return "¡Cierre válido! Ganaste la partida";
+        }
+        return "¡Cierre válido! Ganaste la ronda " + numeroRonda;
     }
 
     /** RF-17: a cada perdedor se le cuentan las cartas que no logra combinar. */

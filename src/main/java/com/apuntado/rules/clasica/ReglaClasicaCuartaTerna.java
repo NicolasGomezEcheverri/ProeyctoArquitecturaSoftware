@@ -42,4 +42,10 @@ public class ReglaClasicaCuartaTerna implements ReglaJuego {
     public int penalizacionCerrador(Mano mano) {
         return 0;
     }
+
+    /** Clasica es una partida de una sola ronda: el primer cierre valido la gana. */
+    @Override
+    public boolean terminaAlCerrar() {
+        return true;
+    }
 }

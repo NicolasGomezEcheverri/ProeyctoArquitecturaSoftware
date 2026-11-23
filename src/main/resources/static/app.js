@@ -147,6 +147,16 @@ async function cargarModalidades() {
       <span><b>${nombre}</b><small>${descripcion}</small></span>`;
     cont.appendChild(label);
   });
+  cont.querySelectorAll('input[name="modalidad"]').forEach((r) => r.addEventListener("change", ajustarCampoUmbral));
+  ajustarCampoUmbral();
+}
+
+// Clásica es de una sola ronda: el límite de puntos no aplica, así que se oculta y se envía 101.
+function ajustarCampoUmbral() {
+  const elegida = document.querySelector('#opcionesModalidad input[name="modalidad"]:checked');
+  const clasica = elegida !== null && elegida.value === "CLASICA";
+  $("campoUmbral").classList.toggle("oculto", clasica);
+  if (clasica) document.querySelector('#formCrear input[name="umbral"]').value = 101;
 }
 
 function pintarPortada() {
@@ -204,8 +214,8 @@ async function revisarSala() {
       entrarAMesa();
       return;
     }
-    const modalidad = sala.modalidad === "CLASICA" ? "Clásica" : "Apuntado";
-    $("salaDetalle").textContent = `${modalidad} · hasta ${sala.umbral} puntos · ${sala.jugadores.length} de ${sala.cupo} jugadores`;
+    const modalidad = sala.modalidad === "CLASICA" ? "Clásica · una ronda" : `Apuntado · hasta ${sala.umbral} puntos`;
+    $("salaDetalle").textContent = `${modalidad} · ${sala.jugadores.length} de ${sala.cupo} jugadores`;
     const lista = $("salaJugadores");
     if (lista.children.length !== sala.jugadores.length) {
       lista.innerHTML = sala.jugadores.map((n) => `<li>${escapar(n)}</li>`).join("");
@@ -358,7 +368,7 @@ function prepararAnimacion(mov) {
 
 function pintarMesa(preparada) {
   const e = app.estado;
-  const modalidad = e.modalidad === "CLASICA" ? "Clásica (4-3-3)" : "Apuntado a " + e.umbral;
+  const modalidad = e.modalidad === "CLASICA" ? "Clásica (4-3-3) · una ronda" : "Apuntado a " + e.umbral;
   const info = $("infoMesa");
   info.classList.remove("oculto");
   info.innerHTML = `<span>Mesa <b>${e.codigo}</b></span><span>${modalidad}</span><span>Ronda <b>${e.ronda}</b></span>`;

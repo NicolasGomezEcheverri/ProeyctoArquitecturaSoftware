@@ -45,19 +45,26 @@ class MatchLifecycle implements IControlPartida {
         this.aleatorio = aleatorio;
     }
 
+    /**
+     * Umbral que se guarda cuando la modalidad es de una sola ronda. Un perdedor
+     * suma como mucho 100 puntos (10 cartas de 10), asi que con 101 nadie queda
+     * marcado como eliminado en el resumen de una partida Clasica.
+     */
+    static final int UMBRAL_PARTIDA_UNICA = 101;
+
     @Override
     public int iniciarPartida(ConfiguracionInicio configuracion) {
         ReglaJuego regla = registroReglas.obtenerRegla(configuracion.modalidad());
+        int umbral = regla.terminaAlCerrar() ? UMBRAL_PARTIDA_UNICA : configuracion.umbral();
         List<Participante> orden = sortearOrden(configuracion.participantes());
-        int partidaId = registroPartida.crearPartida(configuracion.codigo(), regla.modalidad(),
-                configuracion.umbral(), orden);
-        puntuacion.abrirMarcador(partidaId, orden.stream().map(Participante::jugadorId).toList(),
-                configuracion.umbral());
-        Mesa mesa = new Mesa(partidaId, configuracion.codigo(), regla, configuracion.umbral(), orden,
+        int partidaId = registroPartida.crearPartida(configuracion.codigo(), regla.modalidad(), umbral, orden);
+        puntuacion.abrirMarcador(partidaId, orden.stream().map(Participante::jugadorId).toList(), umbral);
+        Mesa mesa = new Mesa(partidaId, configuracion.codigo(), regla, umbral, orden,
                 aleatorio.nextInt(orden.size()));
         mesas.agregar(mesa);
+        String duracion = regla.terminaAlCerrar() ? "partida de una ronda" : "umbral " + umbral;
         historial.registrarEvento(EventoJuego.de(partidaId, null, null, null, TipoEvento.PARTIDA_INICIADA,
-                regla.modalidad() + ", umbral " + configuracion.umbral() + ", " + orden.size() + " jugadores"));
+                regla.modalidad() + ", " + duracion + ", " + orden.size() + " jugadores"));
         cola.ejecutar(mesa.codigo(), () -> {
             repartirRonda(mesa, mesa.abridorActual(), 1);
             visibilidad.difundir(mesa);

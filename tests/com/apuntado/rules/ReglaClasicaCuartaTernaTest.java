@@ -51,4 +51,10 @@ class ReglaClasicaCuartaTernaTest {
         assertThat(r.valido()).isFalse();
         assertThat(r.condicionIncumplida()).contains("11 cartas");
     }
+
+    @Test
+    @DisplayName("Clasica es una partida de una sola ronda: el primer cierre valido la termina")
+    void terminaAlCerrar() {
+        assertThat(regla.terminaAlCerrar()).isTrue();
+    }
 }

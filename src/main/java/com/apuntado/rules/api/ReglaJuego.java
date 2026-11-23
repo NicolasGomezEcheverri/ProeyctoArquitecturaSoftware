@@ -22,4 +22,13 @@ public interface ReglaJuego {
 
     /** Puntos que anota quien cierra (0 en Clasica; sus sobrantes en Apuntado). */
     int penalizacionCerrador(Mano mano);
+
+    /**
+     * Duracion de la partida (ADR-06). true: la partida termina con el primer
+     * cierre valido y gana quien cierra (Clasica, partida unica). false: las
+     * penalizaciones se acumulan ronda a ronda hasta el umbral (Apuntado).
+     */
+    default boolean terminaAlCerrar() {
+        return false;
+    }
 }

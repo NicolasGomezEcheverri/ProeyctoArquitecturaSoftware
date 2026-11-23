@@ -45,7 +45,10 @@ class CierreRondaTransaccional {
         ResultadoLiquidacion liquidacion =
                 puntuacion.liquidarRonda(datos.partidaId(), datos.rondaId(), datos.penalizaciones());
         registrarEventos(datos, liquidacion);
-        Integer ganador = determinarGanador(liquidacion.marcador(), datos.cerradorId());
+        // Clasica (partida unica): gana quien cierra. Apuntado: gana el ultimo activo bajo el umbral.
+        Integer ganador = datos.terminaAlCerrar()
+                ? Integer.valueOf(datos.cerradorId())
+                : determinarGanador(liquidacion.marcador(), datos.cerradorId());
         if (ganador != null) {
             partida.finalizar(ganador);
             historial.registrarEvento(EventoJuego.de(datos.partidaId(), datos.ronda(), datos.rondaId(), ganador,
